@@ -31,6 +31,24 @@ web-sys = { version = "0.3", features = ["Blob", "BlobPropertyBag", "Document", 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
 
+[package.metadata.deb]
+name = "thermview"
+maintainer = "v0l <kieran@harkin.me>"
+copyright = "v0l"
+license-file = ["LICENSE", "0"]
+section = "graphics"
+priority = "optional"
+depends = "$auto"
+extended-description = """\
+ThermView opens radiometric thermal images from Infiray, Hikmicro, DJI and \
+FLIR cameras, renders them with a palette and measures temperatures."""
+assets = [
+    ["target/release/thermview", "usr/bin/", "755"],
+    ["packaging/linux/thermview.desktop", "usr/share/applications/", "644"],
+    ["packaging/linux/thermview.png", "usr/share/icons/hicolor/256x256/apps/thermview.png", "644"],
+    ["README.md", "usr/share/doc/thermview/README.md", "644"],
+]
+
 [profile.release]
 opt-level = 3
 

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ThermView
+GenericName=Thermal Image Viewer
+Comment=View and measure radiometric thermal images
+Exec=thermview %f
+Icon=thermview
+Terminal=false
+Categories=Graphics;Viewer;Science;
+MimeType=image/jpeg;
+Keywords=thermal;infrared;radiometric;flir;
