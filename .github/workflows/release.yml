@@ -33,6 +33,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+      - name: install linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libxkbcommon-dev libwayland-dev
+      - name: install cargo-deb
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb
       - run: cargo build --release --locked -p thermview --target ${{ matrix.target }}
       - name: package
         shell: bash
@@ -47,9 +57,24 @@ jobs:
             sha256sum "$name.zip" > "$name.zip.sha256"
           else
             cp "../target/${{ matrix.target }}/release/thermview" "$name/"
+            if [[ "${{ runner.os }}" == "Linux" ]]; then
+              cp ../packaging/linux/thermview.desktop ../packaging/linux/thermview.png "$name/"
+            fi
             tar czf "$name.tar.gz" "$name"
             shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
           fi
+      - name: deb
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "thermview") | .version')
+          deb="thermview-v${version}-${{ matrix.target }}.deb"
+          cargo deb -p thermview \
+            --target ${{ matrix.target }} \
+            --no-build \
+            --deb-version "$version" \
+            --output "dist/$deb"
+          (cd dist && sha256sum "$deb" > "$deb.sha256")
       - name: app bundle
         if: runner.os == 'macOS'
         shell: bash
@@ -87,6 +112,7 @@ jobs:
           if-no-files-found: error
           path: |
             dist/*.tar.gz
+            dist/*.deb
             dist/*.zip
             dist/*.dmg
             dist/*.msi
@@ -119,3 +145,18 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --notes-file notes.md
+      - uses: v0l/apt-publish@v1
+        if: ${{ !contains(github.ref_name, '-rc') }}
+        with:
+          project: thermview
+          debs: dist/*.deb
+          user: ${{ secrets.APT_API_USER }}
+          password: ${{ secrets.APT_API_PASSWORD }}
+      - uses: v0l/aur-publish@v1
+        if: ${{ !contains(github.ref_name, '-rc') }}
+        with:
+          package: thermview-bin
+          template: packaging/aur/PKGBUILD.in
+          x86_64-url: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/thermview-x86_64-unknown-linux-gnu.tar.gz
+          aarch64-url: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/thermview-aarch64-unknown-linux-gnu.tar.gz
+          ssh-key: ${{ secrets.AUR_SSH_KEY }}
