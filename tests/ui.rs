@@ -89,6 +89,13 @@ fn the_screens_stack_at_phone_width() {
         assert!(max.bottom() < height, "image below the fold at {max:?}");
         h.click(pos2(max.center().x, max.bottom() + 40.0));
         assert_eq!(h.app.doc.as_ref().unwrap().points.len(), 1);
+        let tick = |h: &Harness, t| h.find(t).expect("tick");
+        let (t45, t40) = (tick(&h, "45"), tick(&h, "40"));
+        let bar_x = t45.left() - 16.0;
+        let top = t45.center().y - (t40.center().y - t45.center().y);
+        h.drag(pos2(bar_x, top), pos2(bar_x, top + 100.0));
+        assert!(h.app.doc.as_ref().unwrap().look.max < 45.0, "colour bar not dragged");
+        assert_eq!(tick(&h, "45").top(), t45.top(), "dragging the bar scrolled the page");
         h.frame(vec![
             egui::Event::PointerMoved(pos2(w / 2.0, height - 40.0)),
             egui::Event::MouseWheel {
