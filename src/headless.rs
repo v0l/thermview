@@ -62,7 +62,8 @@ impl Harness {
             .iter()
             .filter_map(|c| match &c.shape {
                 egui::Shape::Text(t) => {
-                    Some((t.galley.text().to_string(), t.galley.rect.translate(t.pos.to_vec2())))
+                    let rect = t.galley.rect.translate(t.pos.to_vec2());
+                    c.clip_rect.intersects(rect).then(|| (t.galley.text().to_string(), rect))
                 }
                 _ => None,
             })

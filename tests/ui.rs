@@ -74,6 +74,97 @@ fn picking_a_palette_recolours_the_image() {
 }
 
 #[test]
+fn the_screens_stack_at_phone_width() {
+    for (w, height) in [(390.0, 844.0), (412.0, 900.0)] {
+        let mut h = Harness::new(w, height);
+        h.settle();
+        save(&h, &format!("welcome-{w}.png"));
+        assert_on_screen(&h, w);
+        let ctx = h.ctx.clone();
+        h.app.load(&ctx, Ok(synthetic()));
+        h.settle();
+        save(&h, &format!("narrow-{w}.png"));
+        assert_on_screen(&h, w);
+        let max = h.find("MAX: 50.0°C").expect("image drawn");
+        assert!(max.bottom() < height, "image below the fold at {max:?}");
+        h.click(pos2(max.center().x, max.bottom() + 40.0));
+        assert_eq!(h.app.doc.as_ref().unwrap().points.len(), 1);
+        h.frame(vec![
+            egui::Event::PointerMoved(pos2(w / 2.0, height - 40.0)),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -420.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: Default::default(),
+                source: egui::MouseWheelSource::Unknown,
+            },
+        ]);
+        for _ in 0..60 {
+            h.frame(Vec::new());
+        }
+        save(&h, &format!("scrolled-{w}.png"));
+        assert_on_screen(&h, w);
+        assert!(
+            h.find("the window the palette spans").is_some(),
+            "controls not stacked under the image"
+        );
+        let open = h.find("OPEN").expect("header stays put").center();
+        h.click(open);
+        for _ in 0..30 {
+            h.frame(Vec::new());
+        }
+        save(&h, &format!("browser-{w}.png"));
+        assert!(h.texts().iter().any(|(t, _)| t.starts_with("FOLDER")));
+        for (t, r) in h.texts() {
+            assert!(r.left() >= 0.0 && r.right() <= w, "{t:?} off screen at {r:?}");
+        }
+    }
+}
+
+fn assert_on_screen(h: &Harness, width: f32) {
+    let texts = h.texts();
+    for (i, (t, r)) in texts.iter().enumerate() {
+        assert!(r.left() >= 0.0 && r.right() <= width, "{t:?} off screen at {r:?}");
+        if r.top() < 80.0 {
+            for (u, s) in &texts[i + 1..] {
+                assert!(!r.shrink(1.0).intersects(s.shrink(1.0)), "{t:?} overlaps {u:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_flir_jpeg_fits_a_phone() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("test-samples/flir_rjpeg_example.jpg");
+    if !path.exists() {
+        eprintln!("skipping, {} is not checked out", path.display());
+        return;
+    }
+    let mut h = Harness::new(390.0, 844.0);
+    h.settle();
+    let ctx = h.ctx.clone();
+    h.app.load(&ctx, thermview::host::read(&path));
+    h.settle();
+    save(&h, "flir-phone.png");
+    let max = h.find("MAX: 62.3°C").expect("image drawn");
+    assert!(max.left() >= 0.0 && max.right() <= 390.0 && max.bottom() < 844.0, "{max:?}");
+}
+
+#[test]
+fn the_desktop_keeps_side_panels() {
+    let mut h = Harness::new(1280.0, 800.0);
+    h.settle();
+    let ctx = h.ctx.clone();
+    h.app.load(&ctx, Ok(synthetic()));
+    h.settle();
+    save(&h, "desktop.png");
+    let max = h.find("MAX: 50.0°C").expect("image drawn");
+    let range = h.find("the window the palette spans").expect("controls drawn");
+    assert!(range.right() < max.left(), "controls not beside the image");
+}
+
+#[test]
 fn panels_hold_their_width() {
     let mut h = harness();
     let edge = |h: &Harness| h.find("the window the palette spans").map(|r| r.right());

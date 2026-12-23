@@ -12,6 +12,14 @@ use egui_bench::prelude::*;
 
 const REPO: &str = "https://github.com/v0l/thermview";
 const PRESETS: [(f64, f64); 3] = [(20.0, 40.0), (0.0, 80.0), (-10.0, 50.0)];
+const SIDE_W: f32 = 290.0;
+const MIN_IMAGE_W: f32 = SIDE_W;
+const NARROW_W: f32 = 2.0 * SIDE_W + colorbar::WIDTH + MIN_IMAGE_W;
+const BAR_H: f32 = 300.0;
+
+fn narrow(ui: &Ui) -> bool {
+    ui.ctx().content_rect().width() < NARROW_W
+}
 
 pub struct App {
     pub doc: Option<Doc>,
@@ -123,51 +131,67 @@ impl App {
 
     fn header(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
-        ui.horizontal(|ui| {
-            let name =
-                self.doc.as_ref().map(|d| d.name.clone()).unwrap_or_else(|| "no file".into());
+        let name = self.doc.as_ref().map(|d| d.name.clone()).unwrap_or_else(|| "no file".into());
+        let title = |ui: &mut Ui| {
             Line::new().legend("thermview").value(name).show(ui);
+        };
+        if narrow(ui) {
+            ui.scope(|ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                title(ui);
+            });
+            ui.horizontal(|ui| self.keys(ui, &ctx));
+            ui.horizontal(|ui| self.badges(ui));
+        } else {
+            ui.horizontal(|ui| {
+                title(ui);
+                self.keys(ui, &ctx);
+                self.badges(ui);
+            });
+        }
+        ui.add_space(6.0);
+    }
+
+    fn keys(&mut self, ui: &mut Ui, ctx: &egui::Context) {
+        if ui
+            .add(Key::new("open").outline(VALUE))
+            .on_hover_text("open a thermal image, ctrl+O")
+            .clicked()
+        {
+            self.open(ctx);
+        }
+        if self.doc.is_some() {
             if ui
-                .add(Key::new("open").outline(VALUE))
-                .on_hover_text("open a thermal image, ctrl+O")
+                .add(Key::new("export").outline(VALUE))
+                .on_hover_text("save the view with its markers as a PNG, ctrl+E")
                 .clicked()
             {
-                self.open(&ctx);
+                self.export();
             }
-            if self.doc.is_some() {
-                if ui
-                    .add(Key::new("export").outline(VALUE))
-                    .on_hover_text("save the view with its markers as a PNG, ctrl+E")
-                    .clicked()
-                {
-                    self.export();
-                }
-                if ui
-                    .add(Key::new("clear").outline(VALUE))
-                    .on_hover_text("close this image")
-                    .clicked()
-                {
-                    self.doc = None;
-                    self.path = None;
-                    self.texture = None;
-                    self.pointer = None;
-                }
+            if ui.add(Key::new("clear").outline(VALUE)).on_hover_text("close this image").clicked()
+            {
+                self.doc = None;
+                self.path = None;
+                self.texture = None;
+                self.pointer = None;
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.hyperlink_to(legend("github"), REPO);
-                if let Some(doc) = &self.doc {
-                    lamp(ui, "recalibrate", doc.image.recomputable(), false).on_hover_text(
-                        if doc.image.recomputable() {
-                            "raw sensor counts are in the file, so calibration can be edited"
-                        } else {
-                            "the file stores finished temperatures, calibration is fixed"
-                        },
-                    );
-                    lamp(ui, doc.image.format.label(), true, false);
-                }
-            });
+        }
+    }
+
+    fn badges(&mut self, ui: &mut Ui) {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.hyperlink_to(legend("github"), REPO);
+            if let Some(doc) = &self.doc {
+                lamp(ui, "recalibrate", doc.image.recomputable(), false).on_hover_text(
+                    if doc.image.recomputable() {
+                        "raw sensor counts are in the file, so calibration can be edited"
+                    } else {
+                        "the file stores finished temperatures, calibration is fixed"
+                    },
+                );
+                lamp(ui, doc.image.format.label(), true, false);
+            }
         });
-        ui.add_space(6.0);
     }
 
     fn controls(ui: &mut Ui, doc: &mut Doc) {
@@ -240,52 +264,72 @@ impl App {
 
     fn plate(&mut self, ui: &mut Ui) {
         let Some(tex) = self.texture(ui.ctx()) else { return };
-        let Some(doc) = &mut self.doc else { return };
+        let Some(doc) = &self.doc else { return };
         let size = overlay::image_rect(Pos2::ZERO, doc).size();
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 ui.add_space(4.0);
-                colorbar::show(ui, doc, size.y.max(300.0));
+                if let Some(doc) = &mut self.doc {
+                    colorbar::show(ui, doc, size.y.max(BAR_H));
+                }
                 ui.add_space(8.0);
-                let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-                let p = ui.painter_at(rect.expand(1.0));
-                p.rect_filled(rect, 0.0, WELL);
-                p.image(
-                    tex,
-                    rect,
-                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-                p.rect_stroke(rect, 0.0, Stroke::new(1.0, ETCH), StrokeKind::Outside);
-                overlay::paint(&ui.painter_at(rect), rect, doc);
-
-                let s = doc.scale as f32;
-                let pixel = |at: Pos2| {
-                    let v = (at - rect.min) / s;
-                    let (x, y) = (v.x.floor() as i64, v.y.floor() as i64);
-                    (x >= 0
-                        && y >= 0
-                        && (x as usize) < doc.image.width
-                        && (y as usize) < doc.image.height)
-                        .then_some((x as usize, y as usize))
-                };
-                self.pointer = resp
-                    .hover_pos()
-                    .and_then(pixel)
-                    .map(|(x, y)| (x, y, doc.image.at(x, y).unwrap_or(f32::NAN)));
-                if resp.hovered() {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
-                }
-                if let (Some(at), Some((_, _, c))) = (resp.hover_pos(), self.pointer) {
-                    tag(&ui.painter_at(rect), rect, at, &doc.unit.reading(c));
-                }
-                if resp.clicked()
-                    && let Some((x, y)) = resp.interact_pointer_pos().and_then(pixel)
-                {
-                    doc.add_point(x, y);
-                }
+                self.picture(ui, tex, size);
             });
         });
+    }
+
+    fn stack(&mut self, ui: &mut Ui) {
+        let Some(tex) = self.texture(ui.ctx()) else { return };
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            let Some(doc) = &self.doc else { return };
+            let size = overlay::image_rect(Pos2::ZERO, doc).size();
+            let tallest = ui.ctx().content_rect().height() * 0.6;
+            let fit = (ui.available_width() / size.x).min(tallest / size.y);
+            ui.vertical_centered(|ui| self.picture(ui, tex, size * fit));
+            ui.add_space(8.0);
+            let Some(doc) = &mut self.doc else { return };
+            ui.horizontal(|ui| {
+                ui.add_space((ui.available_width() - colorbar::WIDTH).max(0.0) / 2.0);
+                colorbar::show(ui, doc, BAR_H);
+            });
+            ui.add_space(8.0);
+            App::controls(ui, doc);
+            ui.add_space(8.0);
+            self.readings(ui);
+        });
+    }
+
+    fn picture(&mut self, ui: &mut Ui, tex: egui::TextureId, size: egui::Vec2) {
+        let Some(doc) = &mut self.doc else { return };
+        let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+        let p = ui.painter_at(rect.expand(1.0));
+        p.rect_filled(rect, 0.0, WELL);
+        p.image(tex, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        p.rect_stroke(rect, 0.0, Stroke::new(1.0, ETCH), StrokeKind::Outside);
+        overlay::paint(&ui.painter_at(rect), rect, doc);
+
+        let s = rect.width() / doc.image.width as f32;
+        let pixel = |at: Pos2| {
+            let v = (at - rect.min) / s;
+            let (x, y) = (v.x.floor() as i64, v.y.floor() as i64);
+            (x >= 0 && y >= 0 && (x as usize) < doc.image.width && (y as usize) < doc.image.height)
+                .then_some((x as usize, y as usize))
+        };
+        self.pointer = resp
+            .hover_pos()
+            .and_then(pixel)
+            .map(|(x, y)| (x, y, doc.image.at(x, y).unwrap_or(f32::NAN)));
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+        }
+        if let (Some(at), Some((_, _, c))) = (resp.hover_pos(), self.pointer) {
+            tag(&ui.painter_at(rect), rect, at, &doc.unit.reading(c));
+        }
+        if resp.clicked()
+            && let Some((x, y)) = resp.interact_pointer_pos().and_then(pixel)
+        {
+            doc.add_point(x, y);
+        }
     }
 
     fn welcome(&mut self, ui: &mut Ui) {
@@ -293,7 +337,7 @@ impl App {
         let ctx = ui.ctx().clone();
         ui.vertical_centered(|ui| {
             ui.add_space(ui.available_height() * 0.25);
-            ui.set_max_width(460.0);
+            ui.set_max_width(ui.available_width().min(460.0));
             card(
                 ui,
                 Some(if hovering { READOUT } else { ETCH }),
@@ -635,10 +679,11 @@ impl App {
                 self.status = None;
             }
         }
-        if self.doc.is_some() {
+        let stacked = narrow(ui);
+        if self.doc.is_some() && !stacked {
             egui::Panel::left("controls")
                 .resizable(true)
-                .default_size(290.0)
+                .default_size(SIDE_W)
                 .min_size(250.0)
                 .frame(egui::Frame::NONE.fill(CHASSIS).inner_margin(egui::Margin::symmetric(10, 8)))
                 .show(ui, |ui| {
@@ -650,7 +695,7 @@ impl App {
                 });
             egui::Panel::right("readings")
                 .resizable(true)
-                .default_size(290.0)
+                .default_size(SIDE_W)
                 .min_size(240.0)
                 .frame(egui::Frame::NONE.fill(CHASSIS).inner_margin(egui::Margin::symmetric(10, 8)))
                 .show(ui, |ui| {
@@ -662,10 +707,12 @@ impl App {
             ui.painter().rect_filled(r, 0.0, CHASSIS);
             ui.painter().line_segment([r.left_top(), r.right_top()], Stroke::new(1.0, ETCH));
             egui::Frame::NONE.inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-                if self.doc.is_some() {
-                    self.plate(ui);
-                } else {
+                if self.doc.is_none() {
                     self.welcome(ui);
+                } else if stacked {
+                    self.stack(ui);
+                } else {
+                    self.plate(ui);
                 }
             });
         });
