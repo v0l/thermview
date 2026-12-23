@@ -6,6 +6,14 @@ All notable changes to thermview are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-23
+
+### Fixed
+- The released package no longer panics at start on a clean Arch install. The AUR package now depends on the libraries the binary loads at run time.
+
+### Changed
+- Every release now ships a `.deb` package published to apt.v0l.io, and an AUR package.
+
 ## [0.1.4] - 2026-11-25
 
 ### Changed
