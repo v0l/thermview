@@ -24,8 +24,11 @@ pub fn parse(data: &[u8]) -> Result<ThermalImage, Error> {
         .data
         .get(44..44 + width * height * 2)
         .ok_or_else(|| Error::new("HDRI pixel data truncated"))?;
-    let celsius =
-        pixels.chunks_exact(2).map(|p| (u16::from_le_bytes([p[0], p[1]]) as f64 / 100.0) as f32);
+    let celsius = pixels
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| (u16::from_le_bytes([p[0], p[1]]) as f64 / 100.0) as f32);
     Ok(ThermalImage::new(Format::Hikmicro, width, height, celsius.collect()))
 }
 

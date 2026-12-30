@@ -31,7 +31,9 @@ pub fn parse(data: &[u8]) -> Result<ThermalImage, Error> {
     let end = fine + width * height * 2;
     let raw = data.get(fine..end).ok_or_else(|| Error::new("temperature data truncated"))?;
     let celsius = raw
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|p| (u16::from_le_bytes([p[0], p[1]]) as f64 / scale - 273.15) as f32)
         .collect();
 

@@ -6,9 +6,10 @@ All notable changes to thermview are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.1.5] - 2026-12-23
+## [0.1.5] - 2026-12-30
 
 ### Fixed
+- On phone width screens the panels and controls stack instead of being squeezed or cut off.
 - The released package no longer panics at start on a clean Arch install. The AUR package now depends on the libraries the binary loads at run time.
 
 ### Changed

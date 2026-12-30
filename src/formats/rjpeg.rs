@@ -115,7 +115,11 @@ fn png_counts(png: &[u8]) -> Result<(usize, usize, Vec<u16>), Error> {
     }
     let mut buf = vec![0; reader.output_buffer_size().ok_or_else(|| Error::new("PNG too large"))?];
     reader.next_frame(&mut buf).map_err(|e| Error::new(e.to_string()))?;
-    let counts =
-        buf[..w * h * 2].chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect();
+    let counts = buf[..w * h * 2]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| u16::from_le_bytes([p[0], p[1]]))
+        .collect();
     Ok((w, h, counts))
 }

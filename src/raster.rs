@@ -77,7 +77,7 @@ impl Canvas {
                 continue;
             }
             let texture = tex.map.get(&mesh.texture_id);
-            for tri in mesh.indices.chunks_exact(3) {
+            for tri in mesh.indices.as_chunks::<3>().0 {
                 let v = [0, 1, 2].map(|k| &mesh.vertices[tri[k] as usize]);
                 self.triangle(v, texture, ppp, bounds);
             }

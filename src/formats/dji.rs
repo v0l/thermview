@@ -20,7 +20,9 @@ pub fn parse(data: &[u8]) -> Result<ThermalImage, Error> {
             ))
         })?;
     let celsius = raw[..width * height * 2]
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|p| (u16::from_le_bytes([p[0], p[1]]) as f64 / 64.0 - 273.15) as f32)
         .collect();
 
